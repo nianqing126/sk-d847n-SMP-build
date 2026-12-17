@@ -1,0 +1,176 @@
+name: Build SK-D849N ZWRT Firmware
+
+run-name: 'SK-D849N ${{ inputs.version }} | ${{ inputs.zwrt_ref }} | ${{ inputs.changelog }}'
+
+on:
+  # 仅手动触发（已关闭 push 自动编译）
+  workflow_dispatch:
+    inputs:
+      zwrt_ref:
+        description: 'ZWRT 基线：latest=next 最新提交，仅启用 SMP（关闭 WOE/D15 无线硬件加速）；latest-woe=next 最新提交，WOE 硬件加速+SMP；author=原作者固定提交(a7cadb 2026-12-03，旧基线仅 SMP)'
+        required: true
+        default: 'latest'
+        type: choice
+        options:
+          - latest
+          - latest-woe
+          - author
+      version:
+        description: '版本号（用于固件包/Release，如 v20261217-test）'
+        required: true
+        default: 'v20261217'
+        type: string
+      changelog:
+        description: '本次更新内容（写入 VERSION.txt / CHANGELOG.txt 并作为 Release 说明）'
+        required: true
+        default: '常规构建'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-firmware:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show selected inputs
+        env:
+          IN_ZWRT_REF: ${{ inputs.zwrt_ref }}
+          IN_VERSION: ${{ inputs.version }}
+          IN_CHANGELOG: ${{ inputs.changelog }}
+        run: |
+          echo "================ 本次构建参数 ================"
+          echo "zwrt_ref  (基线)     : ${IN_ZWRT_REF}"
+          echo "version   (版本号)   : ${IN_VERSION}"
+          echo "changelog (更新内容) : ${IN_CHANGELOG}"
+          case "${IN_ZWRT_REF}" in
+            latest-woe|next-woe) echo "wireless  (无线模式) : WOE/D15 硬件加速 ON + SMP" ;;
+            author|pinned|legacy) echo "wireless  (无线模式) : 旧基线，树内无 WOE，仅 SMP" ;;
+            *) echo "wireless  (无线模式) : 仅 SMP（WOE/D15 OFF）" ;;
+          esac
+          echo "触发人    : ${{ github.actor }}   触发方式: ${{ github.event_name }}   Repo Commit: ${{ github.sha }}"
+          echo "============================================="
+
+      - name: Free disk space on runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          df -h
+
+      - name: Install OpenWrt/ZWRT build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison \
+            build-essential bzip2 ccache cmake cpio curl device-tree-compiler \
+            ecj fastjar flex gawk gettext gcc-multilib g++-multilib git gperf \
+            haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
+            libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev \
+            libncurses-dev libpython3-dev libreadline-dev libssl-dev libtool \
+            lrzsz msmtp nano ninja-build p7zip p7zip-full patch pkgconf \
+            python3 python3-pip python3-ply python3-docutils python3-pyelftools \
+            qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
+            uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
+
+      - name: Cache ZWRT downloads
+        uses: actions/cache@v4
+        with:
+          path: build/zwrt/dl
+          key: zwrt-dl-${{ hashFiles('scripts/build-zwrt.sh', 'zwrt/**') }}
+          restore-keys: |
+            zwrt-dl-
+
+      - name: Build ZWRT firmware for SK-D849N
+        env:
+          ZWRT_REF: ${{ inputs.zwrt_ref }}
+        run: |
+          echo "==> Selected ZWRT baseline: $ZWRT_REF"
+          chmod +x scripts/build-zwrt.sh
+          ./scripts/build-zwrt.sh
+
+      - name: Generate version & changelog into firmware package
+        env:
+          FW_VERSION: ${{ inputs.version }}
+          FW_CHANGELOG: ${{ inputs.changelog }}
+          ZWRT_REF: ${{ inputs.zwrt_ref }}
+        run: |
+          case "$ZWRT_REF" in
+            latest-woe|next-woe) WIRELESS_TXT="WOE/D15 0-CPU offload ON + SMP/IRQ/RPS tuning" ;;
+            author|pinned|legacy) WIRELESS_TXT="legacy baseline: SMP tuning only (no WOE in tree)" ;;
+            *) WIRELESS_TXT="SMP tuning only (WOE/D15 disabled, Wi-Fi linux-sw-only)" ;;
+          esac
+          cat > out/VERSION.txt <<EOF
+          SK-D849N ZWRT Firmware
+          ======================
+          Version     : ${FW_VERSION}
+          Release     : ${FW_CHANGELOG}
+          Build Date  : $(date -u '+%Y-%m-%d %H:%M:%S UTC')
+          Repo Commit : ${{ github.sha }}
+          Target      : zte/zx279133 (Skyworth SK-D849N)
+          ZWRT Ref    : ${ZWRT_REF}
+          Wireless    : ${WIRELESS_TXT}
+          ZWRT Commit : $(grep '^ZWRT_COMMIT=' out/BASELINE.txt | cut -d= -f2-)
+          ZWRT Date   : $(grep '^ZWRT_DATE=' out/BASELINE.txt | cut -d= -f2-)
+          EOF
+          cp out/VERSION.txt out/CHANGELOG.txt
+
+      - name: Refresh SHA256SUMS (include version & changelog)
+        run: |
+          cd out
+          sha256sum \
+            sk-d849n-zwrt-initramfs.itb \
+            sk-d849n-zwrt-sysupgrade.bin \
+            sk-d849n-zwrt.manifest \
+            VERSION.txt \
+            CHANGELOG.txt \
+            BASELINE.txt > SHA256SUMS
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SK-D849N-ZWRT-${{ inputs.version }}
+          path: |
+            out/sk-d849n-zwrt-initramfs.itb
+            out/sk-d849n-zwrt-sysupgrade.bin
+            out/sk-d849n-zwrt.manifest
+            out/VERSION.txt
+            out/CHANGELOG.txt
+            out/BASELINE.txt
+            out/SHA256SUMS
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version }}
+          name: SK-D849N ZWRT ${{ inputs.version }}
+          body: |
+            ## SK-D849N ZWRT 固件 ${{ inputs.version }}
+
+            ### 本次更新内容
+            ${{ inputs.changelog }}
+
+            ### 构建基线
+            - ZWRT 选择：`${{ inputs.zwrt_ref }}`（详细信息见 BASELINE.txt / VERSION.txt）
+
+            ### 无线运行模式
+            - ${{ inputs.zwrt_ref == 'latest-woe' && 'WOE/D15 无线硬件加速（0-CPU offload）开启 + SMP 调优' || '仅 SMP 调优：WOE/D15 无线硬件加速关闭（Wi-Fi linux-sw-only）' }}
+
+            ### 内置功能
+            - IPTV / 智能 SQM / UPnP（nftables 版）
+            - 官方 board.json 断电自愈修复
+            - 双核 IRQ 亲和性 + RPS / Packet Steering 调优
+
+            ### 校验
+            各文件 SHA256 见附件 SHA256SUMS。
+            刷机：不保留配置，使用 sysupgrade.bin；救砖用 initramfs.itb。
+          files: |
+            out/sk-d849n-zwrt-initramfs.itb
+            out/sk-d849n-zwrt-sysupgrade.bin
+            out/sk-d849n-zwrt.manifest
+            out/VERSION.txt
+            out/CHANGELOG.txt
+            out/BASELINE.txt
+            out/SHA256SUMS

@@ -1,0 +1,6 @@
+build/
+out/
+*.itb
+*.jffs2
+*.bin
+!zwrt/overlay/target/linux/zte/zx279133/base-files/lib/firmware/mediatek/*.bin

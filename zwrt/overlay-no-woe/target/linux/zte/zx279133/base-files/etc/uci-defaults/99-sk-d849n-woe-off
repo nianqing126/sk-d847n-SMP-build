@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# First-boot setup for WOE-off builds: apply wifi_d15_en=N right now (uci-defaults
+# run after kmodloader in S10boot, before network/wifi start) and enable the
+# persistent S15 service for subsequent boots.
+
+. /lib/functions/system.sh
+
+[ "$(board_name)" = "skyworth,sk-d849n" ] || exit 0
+
+[ -e /sys/module/npu/parameters/wifi_d15_en ] && echo N > /sys/module/npu/parameters/wifi_d15_en
+
+[ -x /etc/init.d/sk-d849n-woe-off ] && /etc/init.d/sk-d849n-woe-off enable
+
+exit 0

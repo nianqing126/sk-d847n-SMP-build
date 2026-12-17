@@ -1,0 +1,43 @@
+#!/bin/sh
+
+# Load per-unit factory MT7916 RF calibration EEPROM from stock read-only "wlan" MTD partition
+[ "$ACTION" = "add" ] || exit 0
+
+case "$FIRMWARE" in
+mediatek/mt7916_eeprom.bin)
+	;;
+*)
+	exit 0
+	;;
+esac
+
+. /lib/functions.sh
+
+EEPROM_CACHE="/lib/firmware/mediatek/mt7916_eeprom.bin"
+MNT_DIR="/tmp/wl_caldata_$$"
+
+check_magic() {
+	[ -f "$1" ] || return 1
+	[ "$(hexdump -n 2 -e '2/1 "%02x"' "$1" 2>/dev/null)" = "1679" ]
+}
+
+if ! check_magic "$EEPROM_CACHE"; then
+	mtd_idx=$(find_mtd_index "wlan")
+	if [ -n "$mtd_idx" ] && [ -b "/dev/mtdblock${mtd_idx}" ]; then
+		mkdir -p "$MNT_DIR" /lib/firmware/mediatek
+		if mount -t jffs2 -o ro "/dev/mtdblock${mtd_idx}" "$MNT_DIR" 2>/dev/null; then
+			if check_magic "$MNT_DIR/MT7916_EEPROM.bin"; then
+				dd if="$MNT_DIR/MT7916_EEPROM.bin" of="$EEPROM_CACHE" bs=4096 count=1 2>/dev/null
+				logger -t mt7916-caldata "Extracted factory MT7916 EEPROM from /dev/mtdblock${mtd_idx}"
+			fi
+			umount "$MNT_DIR" 2>/dev/null
+		fi
+		rmdir "$MNT_DIR" 2>/dev/null
+	fi
+fi
+
+if check_magic "$EEPROM_CACHE"; then
+	echo 1 > "/sys$DEVPATH/loading"
+	cat "$EEPROM_CACHE" > "/sys$DEVPATH/data"
+	echo 0 > "/sys$DEVPATH/loading"
+fi

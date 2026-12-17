@@ -1,0 +1,39 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# SK-D849N first-boot network defaults. Two fixes in one uci-default:
+#
+# 1) Default LAN address -> 192.168.10.1/24
+#    99-zte-onu-network (from upstream ZWRT) sets 192.168.1.1 first;
+#    this script runs after it and overrides the address.
+#
+# 2) LAN DHCPv4 server -> enabled
+#    15_odhcpd runs earlier and reads /etc/board.json. On this board board.json
+#    has no "network" section, so $protocol is empty and V4MODE=disabled is
+#    written into dhcp.lan.dhcpv4. Nothing turns it back on afterwards.
+#
+# The DHCP address pool follows the LAN subnet automatically
+# (192.168.10.100-249), so no extra dhcp-range setting is needed.
+#
+# Filename "99-zz-" sorts after 99-zte-onu-network, so LAN is already static
+# when this runs. Guarded by board_name so other ZX279133 boards are untouched.
+
+. /lib/functions/system.sh
+
+case "$(board_name)" in
+skyworth,sk-d849n) ;;
+*) exit 0 ;;
+esac
+
+[ "$(uci -q get network.lan.proto)" = "static" ] || exit 0
+
+uci -q set network.lan.ipaddr='192.168.20.1'
+uci -q set network.lan.netmask='255.255.255.0'
+
+uci -q set dhcp.lan.dhcpv4='server'
+uci -q delete dhcp.lan.ignore
+
+uci -q commit network
+uci -q commit dhcp
+
+exit 0

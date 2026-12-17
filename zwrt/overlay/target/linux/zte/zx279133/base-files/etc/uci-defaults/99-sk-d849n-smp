@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Enable Packet Steering by default on Skyworth SK-D849N for dual-core Wi-Fi forwarding
+
+. /lib/functions.sh
+
+[ "$(board_name)" = "skyworth,sk-d849n" ] || exit 0
+
+uci -q set network.@globals[0].packet_steering='1'
+uci -q commit network
+
+[ -x /etc/init.d/sk-d849n-smp ] && /etc/init.d/sk-d849n-smp enable
+
+exit 0

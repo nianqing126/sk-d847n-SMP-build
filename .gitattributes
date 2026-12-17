@@ -1,0 +1,12 @@
+# 云编译在 Ubuntu runner 执行：强制 LF，防止 Windows CRLF 破坏 shebang / patch / 脚本
+* text=auto eol=lf
+*.sh text eol=lf
+*.patch text eol=lf
+*.dts text eol=lf
+*.dtsi text eol=lf
+*.mk text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+defconfig text eol=lf
+# 二进制固件保持原样
+*.bin binary

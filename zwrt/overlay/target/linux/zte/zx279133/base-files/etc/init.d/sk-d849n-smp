@@ -1,0 +1,64 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+# SMP tuning for Skyworth SK-D849N (ZX279133 + MT7916AN):
+#   - keep Ethernet and MT7916 MSI IRQ on CPU0, move mt7915e-hif IRQ to CPU1
+#   - apply dual-core RPS (rps_cpus=3) on lan*/pon/phy* interfaces
+#
+# OpenWrt's packet_steering service reloads on every interface.* event (1s delay)
+# and rewrites rps_cpus to single-CPU masks (1/2), which used to clobber the
+# rps_cpus=3 applied once at S95. We therefore re-apply via a delayed raw trigger
+# (3s > packet_steering's 1s) and on network/firewall reloads (after a short sleep).
+
+START=95
+USE_PROCD=1
+
+set_irq_affinity() {
+	local pattern="$1"
+	local mask="$2"
+	local irq
+
+	for irq in $(awk -v pat="$pattern" '$0 ~ pat { gsub(":", "", $1); print $1 }' /proc/interrupts); do
+		[ -w "/proc/irq/${irq}/smp_affinity" ] && echo "$mask" > "/proc/irq/${irq}/smp_affinity" 2>/dev/null
+	done
+}
+
+apply_rps() {
+	local f
+
+	for f in \
+		/sys/class/net/lan*/queues/rx-*/rps_cpus \
+		/sys/class/net/pon/queues/rx-*/rps_cpus \
+		/sys/class/net/phy*/queues/rx-*/rps_cpus
+	do
+		[ -w "$f" ] && echo 3 > "$f" 2>/dev/null
+	done
+}
+
+apply_all() {
+	[ -r /tmp/sysinfo/board_name ] || return 0
+	[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "skyworth,sk-d849n" ] || return 0
+
+	# Keep Ethernet and MT7916 MSI IRQ on CPU0 to avoid DW-PCI-MSI cross-core jitter,
+	# and move the high-rate MT7916 HIF GICv3 SPI IRQ onto CPU1.
+	set_irq_affinity '19000000\.ethernet$' 1
+	set_irq_affinity 'mt7915e$' 1
+	set_irq_affinity 'mt7915e-hif$' 2
+
+	apply_rps
+}
+
+start_service() {
+	apply_all
+}
+
+reload_service() {
+	# Give packet_steering (and its wifi-affinity helper) time to finish its rewrite.
+	sleep 2
+	apply_all
+}
+
+service_triggers() {
+	procd_add_reload_trigger "network"
+	procd_add_reload_trigger "firewall"
+	procd_add_raw_trigger "interface.*" 3000 /etc/init.d/sk-d849n-smp reload
+}

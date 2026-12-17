@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Apply dual-core RPS whenever LAN/PON/Wi-Fi interfaces appear on Skyworth SK-D849N.
+# Net uevent hotplug sets DEVICENAME to the netdev (e.g. phy0-ap0); INTERFACE is empty
+# here, so match on DEVICENAME (INTERFACE kept as fallback).
+
+[ "$ACTION" = "add" ] || exit 0
+[ -r /tmp/sysinfo/board_name ] || exit 0
+[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "skyworth,sk-d849n" ] || exit 0
+
+dev="${DEVICENAME:-$INTERFACE}"
+
+case "$dev" in
+lan*|pon|phy*)
+	for f in "/sys/class/net/${dev}"/queues/rx-*/rps_cpus; do
+		[ -w "$f" ] && echo 3 > "$f" 2>/dev/null
+	done
+	;;
+esac

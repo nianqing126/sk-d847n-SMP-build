@@ -1,0 +1,32 @@
+# Skyworth SK-D849N ZWRT (next v3.0 + MT7916 WOE offload)
+CONFIG_TARGET_zte=y
+CONFIG_TARGET_zte_zx279133=y
+CONFIG_TARGET_zte_zx279133_DEVICE_skyworth_sk-d849n=y
+
+# --- Wi-Fi 6 + WOE 0-CPU 硬件卸载(next 原生 mt76) ---
+CONFIG_PACKAGE_kmod-mt7915e=y
+# kmod-mt7916-firmware intentionally NOT enabled: the D849N overlay already
+# ships its own lib/firmware/mediatek/mt7916_*.bin via base-files. Enabling the
+# official package installs the same files and apk fails with
+# "trying to overwrite ... owned by base-files" during package install.
+CONFIG_PACKAGE_wpad-openssl=y
+
+# --- IPTV 可选插件(沿用你的需求) ---
+CONFIG_PACKAGE_luci-app-zte-iptv=y
+CONFIG_PACKAGE_zte-iptv-omcproxy=y
+CONFIG_PACKAGE_zte-iptv-msd=y
+
+# --- NPU 智能 SQM(默认已在包列表,显式确保) ---
+CONFIG_PACKAGE_luci-app-zte-sqm=y
+CONFIG_PACKAGE_luci-i18n-zte-sqm-zh-cn=y
+
+# --- UPnP (编译进固件,避开在线 apk 源 librt 缺失;用 nftables 变体避开 iptables 依赖链) ---
+CONFIG_PACKAGE_luci-app-upnp=y
+CONFIG_PACKAGE_luci-i18n-upnp-zh-cn=y
+CONFIG_PACKAGE_miniupnpd-nftables=y
+
+# --- Argon 主题(编译进固件) ---
+# 包名来自 fxfall/luci feed 的 themes/luci-theme-argon。
+# 注意:argon 自带 uci-defaults(30_luci-theme-argon)在首次启动会设其为默认;
+# 若需保持原默认(bootstrap),见打包内"可选-如需保持原默认"目录的脚本。
+CONFIG_PACKAGE_luci-theme-argon=y

@@ -1,0 +1,25 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+# Keep NPU Wi-Fi D15 offload disabled so Wi-Fi stays in linux-sw-only mode when
+# WOE 0-CPU offload is turned off (zte_woe_en=false). Both must be off: with D15
+# still enabled and WOE off, 5G clients associate but cannot pass traffic.
+# npu is loaded by kmodloader during S10boot, so the sysfs parameter exists by S15.
+
+START=15
+
+start() {
+	[ -r /tmp/sysinfo/board_name ] || return 0
+	[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "skyworth,sk-d849n" ] || return 0
+
+	i=0
+	while [ "$i" -lt 15 ]; do
+		if [ -e /sys/module/npu/parameters/wifi_d15_en ]; then
+			echo N > /sys/module/npu/parameters/wifi_d15_en 2>/dev/null
+			logger -t sk-d849n-woe-off "wifi_d15_en=N applied (attempt $i)"
+			return 0
+		fi
+		i=$((i + 1))
+		sleep 2
+	done
+	logger -t sk-d849n-woe-off "wifi_d15_en node not found after retries"
+}

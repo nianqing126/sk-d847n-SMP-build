@@ -1,0 +1,29 @@
+diff --git a/target/linux/zte/zx279133/config-7.3 b/target/linux/zte/zx279133/config-7.3
+index bb80205..0d5c54b 100644
+--- a/target/linux/zte/zx279133/config-7.3
++++ b/target/linux/zte/zx279133/config-7.3
+@@ -1580,17 +1580,20 @@ CONFIG_ETHTOOL_NETLINK=y
+ CONFIG_ARM_AMBA=y
+ CONFIG_HAVE_PCI=y
+ CONFIG_GENERIC_PCI_IOMAP=y
+-# CONFIG_PCI is not set
++CONFIG_PCI=y
++CONFIG_PCIE_DW=y
++CONFIG_PCIE_DW_HOST=y
++CONFIG_PCIE_ZX279133=y
+ CONFIG_PCI_DOMAINS=y
+ CONFIG_PCI_DOMAINS_GENERIC=y
+ CONFIG_PCI_SYSCALL=y
+-CONFIG_PCIEPORTBUS=y
++# CONFIG_PCIEPORTBUS is not set
+ # CONFIG_HOTPLUG_PCI_PCIE is not set
+-CONFIG_PCIEAER=y
++# CONFIG_PCIEAER is not set
+ # CONFIG_PCIEAER_INJECT is not set
+ # CONFIG_PCIE_ECRC is not set
+ # CONFIG_PCIEASPM is not set
+-CONFIG_PCIE_PME=y
++# CONFIG_PCIE_PME is not set
+ # CONFIG_PCIE_DPC is not set
+ # CONFIG_PCIE_PTM is not set
+ CONFIG_PCI_MSI=y

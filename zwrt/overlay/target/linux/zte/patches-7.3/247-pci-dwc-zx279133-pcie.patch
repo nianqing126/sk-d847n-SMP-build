@@ -1,0 +1,25 @@
+--- a/drivers/pci/controller/dwc/Kconfig
++++ b/drivers/pci/controller/dwc/Kconfig
+@@ -577,4 +577,12 @@ config PCIE_ULTRARISC
+ 	  By default, this symbol is enabled when ARCH_ULTRARISC is active,
+ 	  requiring no further configuration on that platform.
+ 
++config PCIE_ZX279133
++	bool "ZTE ZX279133 PCIe host controller"
++	depends on OF && HAS_IOMEM
++	select PCIE_DW_HOST
++	help
++	  Enables support for the DesignWare-based PCIe host controller
++	  on ZTE/Sanechips ZX279133 SoCs (e.g., Skyworth SK-D849N).
++
+ endmenu
+--- a/drivers/pci/controller/dwc/Makefile
++++ b/drivers/pci/controller/dwc/Makefile
+@@ -40,6 +40,7 @@ obj-$(CONFIG_PCIE_STM32) += pcie-stm32-p
+ obj-$(CONFIG_PCIE_STM32_HOST) += pcie-stm32.o
+ obj-$(CONFIG_PCIE_STM32_EP) += pcie-stm32-ep.o
+ obj-$(CONFIG_PCIE_ULTRARISC) += pcie-ultrarisc.o
++obj-$(CONFIG_PCIE_ZX279133) += pcie-zx279133.o
+ 
+ # The following drivers are for devices that use the generic ACPI
+ # pci_root.c driver but don't support standard ECAM config access.
